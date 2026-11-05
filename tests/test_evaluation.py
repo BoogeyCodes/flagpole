@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from flagpole.evaluation import evaluate
+from flagpole.evaluation import bucket_for, evaluate, rollout_estimate
 from flagpole.models import Flag
 
 
@@ -60,3 +60,17 @@ def test_rollout_distribution_is_roughly_the_percentage():
 def test_anonymous_gets_partial_rollout_off_but_full_rollout_on():
     assert evaluate(flag(rollout_percentage=50), None).enabled is False
     assert evaluate(flag(rollout_percentage=100), None).enabled is True
+
+
+def test_bucket_for_is_stable_and_in_range():
+    b = bucket_for("checkout-v2", "user-123")
+    assert 0 <= b < 100
+    assert bucket_for("checkout-v2", "user-123") == b  # deterministic
+
+
+def test_rollout_estimate_tracks_the_percentage():
+    f = flag(rollout_percentage=40)
+    users = [f"user-{i}" for i in range(2000)]
+    fraction = rollout_estimate(f, users)
+    assert 0.33 <= fraction <= 0.47  # ~0.40 with hashing variance
+    assert rollout_estimate(f, []) == 0.0
