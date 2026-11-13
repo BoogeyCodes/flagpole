@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}flagpole — flags{% endblock %}
+{% block body %}
+
+{% set err = request.query_params.get('error') %}
+{% if err == 'exists' %}
+  <div class="note err">A flag with that key already exists. Pick another key.</div>
+{% elif err == 'missing' %}
+  <div class="note err">That flag no longer exists.</div>
+{% endif %}
+
+<div class="tiles">
+  <div class="tile"><div class="n">{{ summary.total }}</div><div class="k">Flags</div></div>
+  <div class="tile"><div class="n">{{ summary.enabled }}</div><div class="k">Enabled</div></div>
+  <div class="tile"><div class="n">{{ summary.full }}</div><div class="k">Full rollout</div></div>
+  <div class="tile"><div class="n">{{ summary.partial }}</div><div class="k">Partial rollout</div></div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Flags</h2>
+  {% if flags %}
+  <table>
+    <thead>
+      <tr><th>Key</th><th class="hide-sm">Status</th><th>Rollout</th><th class="hide-sm">Overrides</th></tr>
+    </thead>
+    <tbody>
+    {% for f in flags %}
+      <tr>
+        <td>
+          <div class="key"><a href="/flags/{{ f.key }}">{{ f.key }}</a></div>
+          {% if f.description %}<div class="desc">{{ f.description }}</div>{% endif %}
+        </td>
+        <td class="hide-sm">
+          {% if f.enabled %}<span class="pill on">enabled</span>{% else %}<span class="pill off">disabled</span>{% endif %}
+        </td>
+        <td>
+          <div class="rollout">
+            <div class="bar"><i style="width: {{ f.rollout_percentage }}%"></i></div>
+            <span class="pct">{{ f.rollout_percentage }}%</span>
+          </div>
+        </td>
+        <td class="hide-sm count muted">
+          {{ f.enabled_for | length }} on · {{ f.disabled_for | length }} off
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p class="muted">No flags yet. Create one below.</p>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">New flag</h2>
+  <form method="post" action="/flags">
+    <div class="grid2">
+      <div class="field">
+        <label for="key">Key <span class="muted">(lowercase, digits, <span class="mono">- _</span>)</span></label>
+        <input type="text" id="key" name="key" placeholder="new-feature" required
+               pattern="[a-z0-9][a-z0-9_-]{1,63}" />
+      </div>
+      <div class="field">
+        <label for="rollout_percentage">Rollout percentage</label>
+        <input type="number" id="rollout_percentage" name="rollout_percentage" min="0" max="100" value="0" />
+      </div>
+    </div>
+    <div class="field">
+      <label for="description">Description</label>
+      <input type="text" id="description" name="description" maxlength="280" placeholder="What this flag controls" />
+    </div>
+    <div class="grid2">
+      <div class="field">
+        <label for="enabled_for">Always on for <span class="muted">(one user id per line)</span></label>
+        <textarea id="enabled_for" name="enabled_for" placeholder="alice&#10;qa-team"></textarea>
+      </div>
+      <div class="field">
+        <label for="disabled_for">Always off for</label>
+        <textarea id="disabled_for" name="disabled_for" placeholder="legacy-bot"></textarea>
+      </div>
+    </div>
+    <div class="row-actions">
+      <label class="check"><input type="checkbox" name="enabled" checked /> Enabled</label>
+      <button type="submit">Create flag</button>
+    </div>
+  </form>
+</div>
+
+{% endblock %}

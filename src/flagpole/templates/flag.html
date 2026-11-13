@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}flagpole — {{ flag.key }}{% endblock %}
+{% block body %}
+
+<p><a href="/">&larr; All flags</a></p>
+
+{% if request.query_params.get('saved') %}
+  <div class="note ok">Saved.</div>
+{% endif %}
+
+<div class="row-actions" style="margin-bottom:6px">
+  <h2 class="mono" style="margin:0; font-size:20px">{{ flag.key }}</h2>
+  {% if flag.enabled %}<span class="pill on">enabled</span>{% else %}<span class="pill off">disabled</span>{% endif %}
+</div>
+{% if flag.description %}<p class="muted" style="margin-top:4px">{{ flag.description }}</p>{% endif %}
+
+<div class="card">
+  <h2 style="margin-top:0">Configuration</h2>
+  <form method="post" action="/flags/{{ flag.key }}">
+    <div class="field">
+      <label for="description">Description</label>
+      <input type="text" id="description" name="description" maxlength="280" value="{{ flag.description }}" />
+    </div>
+    <div class="field">
+      <label for="rollout_percentage">Rollout percentage — {{ flag.rollout_percentage }}%</label>
+      <input type="number" id="rollout_percentage" name="rollout_percentage" min="0" max="100"
+             value="{{ flag.rollout_percentage }}" />
+    </div>
+    <div class="grid2">
+      <div class="field">
+        <label for="enabled_for">Always on for <span class="muted">(one user id per line)</span></label>
+        <textarea id="enabled_for" name="enabled_for">{{ flag.enabled_for | join('\n') }}</textarea>
+      </div>
+      <div class="field">
+        <label for="disabled_for">Always off for</label>
+        <textarea id="disabled_for" name="disabled_for">{{ flag.disabled_for | join('\n') }}</textarea>
+      </div>
+    </div>
+    <div class="row-actions">
+      <label class="check"><input type="checkbox" name="enabled" {% if flag.enabled %}checked{% endif %} /> Enabled</label>
+      <button type="submit">Save changes</button>
+    </div>
+  </form>
+</div>
+
+<div class="grid2">
+  <div class="card">
+    <h2 style="margin-top:0">Evaluate a user</h2>
+    <p class="muted" style="margin-top:0; font-size:13px">See whether the flag is on for a specific user, and why.</p>
+    <form method="get" action="/flags/{{ flag.key }}">
+      <input type="hidden" name="sim_n" value="{{ sim_n }}" />
+      <div class="field">
+        <label for="test_user">User id</label>
+        <input type="text" id="test_user" name="test_user" value="{{ test_user }}" placeholder="user-42" />
+      </div>
+      <button type="submit">Evaluate</button>
+    </form>
+
+    {% if evaluation %}
+    <div style="margin-top:16px">
+      <div class="row-actions">
+        {% if evaluation.enabled %}<span class="pill on">ON</span>{% else %}<span class="pill off">OFF</span>{% endif %}
+        <span class="muted">for <span class="mono">{{ test_user }}</span></span>
+      </div>
+      <p style="margin:10px 0 2px">{{ evaluation.reason }}</p>
+      {% if bucket is not none %}
+      <div class="scale">
+        <div class="thr" style="left: {{ flag.rollout_percentage }}%" title="rollout threshold"></div>
+        <div class="mark {% if evaluation.enabled %}on{% else %}off{% endif %}" style="left: {{ bucket }}%"></div>
+      </div>
+      <div class="legend">
+        <span>bucket <span class="mono">{{ bucket }}</span> / 99</span>
+        <span>threshold at <span class="mono">{{ flag.rollout_percentage }}</span></span>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">Rollout simulator</h2>
+    <p class="muted" style="margin-top:0; font-size:13px">
+      Evaluate a cohort of synthetic users to check the real rollout tracks the target.
+    </p>
+    <form method="get" action="/flags/{{ flag.key }}">
+      <input type="hidden" name="test_user" value="{{ test_user }}" />
+      <div class="field">
+        <label for="sim_n">Cohort size</label>
+        <input type="number" id="sim_n" name="sim_n" min="1" max="100000" value="{{ sim_n }}" />
+      </div>
+      <button type="submit" class="ghost">Simulate</button>
+    </form>
+
+    <div style="margin-top:16px">
+      <label>Measured — {{ estimate_pct }}% of {{ sim_n }} users</label>
+      <div class="bar"><i style="width: {{ estimate_pct }}%"></i></div>
+      <label style="margin-top:12px">Configured target — {{ flag.rollout_percentage }}%</label>
+      <div class="bar alt"><i style="width: {{ flag.rollout_percentage }}%"></i></div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Danger zone</h2>
+  <form method="post" action="/flags/{{ flag.key }}/delete"
+        onsubmit="return confirm('Delete flag {{ flag.key }}? This cannot be undone.');">
+    <button type="submit" class="danger">Delete this flag</button>
+  </form>
+</div>
+
+{% endblock %}
