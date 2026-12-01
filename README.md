@@ -5,9 +5,10 @@
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
-A small feature-flag service built with FastAPI. Define flags, control who they're on for, and roll
+A feature-flag service built with FastAPI. Define flags, control who they're on for, and roll
 them out to a **deterministic** percentage of users — the same user always gets the same answer, so a
-gradual rollout never flickers.
+gradual rollout never flickers. It ships a **management dashboard** on top of the JSON API, with a
+SQLite-backed store so flags persist.
 
 ```bash
 # turn a feature on for 40% of users
@@ -28,8 +29,30 @@ flagpole answers it with a stable hash of the flag key and user id, so a user's 
 rollout is fixed, and raising the percentage only ever adds users, never removes them. That
 monotonicity is a property the test suite checks directly.
 
-It is intentionally small — an in-memory store and a clean REST API — so the evaluation logic is the
-visible part.
+The evaluation logic is the visible part: a clean REST API with the stable bucketing at its core,
+now wrapped in a dashboard for the people who actually flip the flags.
+
+## Dashboard
+
+`flagpole serve` starts the management console (and the API it includes) on a SQLite database:
+
+![flagpole dashboard](docs/dashboard.png)
+
+- A **flags overview** — status, a rollout bar and override counts per flag, with summary tiles.
+- **Create and edit** flags from a form: description, the master switch, the rollout percentage, and
+  the always-on / always-off user lists.
+- An **evaluate tester** — type a user id and see ON/OFF, the reason, and *which 0–99 bucket* they
+  fall in relative to the rollout threshold, so a partial rollout is no longer a black box.
+- A **rollout simulator** — evaluate a cohort of synthetic users and watch the measured percentage
+  track the configured target, the quickest way to sanity-check a rollout before raising it.
+
+```bash
+pip install -e ".[web]"
+flagpole serve --db flagpole.db     # dashboard + API on http://127.0.0.1:8000
+```
+
+The store is a `FlagStore` interface, so the dashboard and API run unchanged on the in-memory store
+(used in tests) or the persistent `SqliteFlagStore`.
 
 ## How a flag is evaluated
 
@@ -76,32 +99,41 @@ by Pydantic, so bad input returns `422` automatically.
 ## Running
 
 ```bash
-pip install -e ".[dev]"
-flagpole                      # serves on http://127.0.0.1:8000, docs at /docs
-# or: uvicorn flagpole.app:app --reload
+pip install -e ".[web]"
+flagpole serve --db flagpole.db   # dashboard + API on http://127.0.0.1:8000, docs at /docs
+# API only, in-memory: uvicorn flagpole.app:app --reload
 ```
+
+A `Dockerfile` is included; it serves the dashboard and keeps the SQLite database on a `/data` volume.
 
 ## Testing
 
 ```bash
+pip install -e ".[dev]"
 pytest
 ```
 
-Twenty tests. The evaluation logic is unit-tested in isolation — rule precedence, determinism,
+Forty-five tests. The evaluation logic is unit-tested in isolation — rule precedence, determinism,
 monotonicity in the percentage, and that a 30% rollout lands roughly 30% of 2,000 users on. The API
 is tested end to end with FastAPI's `TestClient`: CRUD, duplicate and not-found handling, key and
-percentage validation, and the evaluate endpoint reflecting lists and rollout.
+percentage validation, and the evaluate endpoint reflecting lists and rollout. The `SqliteFlagStore`
+is tested for round-trips, duplicate/not-found handling and persistence across connections, and the
+dashboard through the `TestClient`: listing, create/edit/delete via forms, seeding, the evaluate
+tester and the rollout simulator.
 
 ## Project layout
 
 ```
 src/flagpole
-├── app.py          FastAPI app and routes; store injected for testability
-├── evaluation.py   the pure decision logic and the stable bucketing hash
-├── models.py       Pydantic models with validation
-├── store.py        in-memory flag store (swap for a database later)
-└── main.py         uvicorn entry point
-tests/              pytest: evaluation unit tests + API tests
+├── app.py            FastAPI JSON API and routes; store injected for testability
+├── web.py            the management dashboard (Jinja) over the same store
+├── templates/        dashboard HTML (base, index, flag detail)
+├── evaluation.py     the pure decision logic and the stable bucketing hash
+├── models.py         Pydantic models with validation
+├── store.py          in-memory flag store and the FlagStore interface
+├── sqlite_store.py   persistent SQLite-backed store (same interface)
+└── main.py           CLI entry point: `flagpole serve`
+tests/                pytest: evaluation, API, SQLite store and dashboard tests
 ```
 
 ## Design notes
@@ -110,12 +142,16 @@ tests/              pytest: evaluation unit tests + API tests
   FastAPI's dependency system, so each test runs against a fresh store with no shared state.
 - **Evaluation is pure.** `evaluate(flag, user_id)` has no I/O, which is why its properties can be
   tested exhaustively and cheaply.
-- **In-memory on purpose.** Persistence is a `FlagStore` away; the interface is small so a
-  PostgreSQL or Redis implementation would drop in without touching the API or the rules.
+- **The store is an interface.** `SqliteFlagStore` and the in-memory `FlagStore` implement the same
+  small surface, so the API and dashboard don't change when persistence does — and a PostgreSQL or
+  Redis store would drop in the same way.
+- **The dashboard reuses the engine.** It renders HTML over the exact same `evaluate`, `bucket_for`
+  and `rollout_estimate` functions the API uses, so the tester and simulator show real decisions,
+  not a re-implementation.
 
 ## Where it would go next
 
-- A persistent store (PostgreSQL or Redis) behind the same `FlagStore` interface.
+- A PostgreSQL or Redis store behind the same `FlagStore` interface for multi-instance deployments.
 - Audit history: who changed a flag and when.
 - Multiple environments (dev / staging / prod) per flag.
 - Bulk evaluation for a user across all flags in one request.

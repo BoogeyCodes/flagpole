@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "flagpole"
-version = "0.1.0"
-description = "A small feature-flag service with deterministic percentage rollouts, built on FastAPI."
+version = "0.2.0"
+description = "A feature-flag service with deterministic percentage rollouts and a management dashboard, built on FastAPI."
 readme = "README.md"
 license = { text = "MIT" }
 authors = [{ name = "Abdul Raheem" }]
